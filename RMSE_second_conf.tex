@@ -1,0 +1,82 @@
+% =========================================================================
+%  RMSE convergence plot for the second configuration (Case II, M > L)
+%  =========================================================================
+%  Paper:  "Eigenfunction matching for Laplace eigenvalues in rectangles
+%           with mixed boundary conditions on the same side"
+%
+%  This standalone figure is used in Section 4.2 (Figure 5b) to show the
+%  convergence behaviour of the eigenfunction matching method for the
+%  second configuration.
+%
+%  RMSE definition:
+%    RMSE(N) = sqrt( (1/6) Σ_{j=1}^6 ( λ_j^{py}(N) - λ_j^{fem} )^2 )
+%  where λ_j^{fem} are the reference eigenvalues obtained from a high‑
+%  resolution P2 finite element simulation (FreeFem++) and λ_j^{py}(N)
+%  are the values computed with the Python implementation (mode‑matching,
+%  three subdomains, truncation N).
+%
+%  Data points (N, RMSE):
+%    N =   10   →   RMSE = 6.39794 × 10^{-3}
+%    N =  100   →   RMSE = 4.49071 × 10^{-3}
+%    N = 1000   →   RMSE = 4.35154 × 10^{-3}
+%
+%  The error decreases initially but then plateaus because the RMSE
+%  becomes dominated by the discretisation error of the FEM reference
+%  solution.  The true spectral method error continues to decay
+%  algebraically, but the RMSE cannot drop below the accuracy of the
+%  reference.
+% =========================================================================
+
+\documentclass[a4paper, 12pt, border=1mm]{standalone}
+\usepackage{fouriernc}
+\usepackage{amsmath}
+\usepackage{pgfplots}
+\usepgfplotslibrary{fillbetween}
+\usetikzlibrary{patterns}
+\usepgflibrary{patterns.meta}
+\pgfplotsset{compat=1.15}
+
+\begin{document}
+\begin{tikzpicture}
+\begin{axis}[
+    xlabel={$N$},
+    ylabel={RMSE},
+    xmode=log,
+    ymode=log,
+    % The y length is set to 20 cm to give the data enough vertical space
+    % because the RMSE values are very close to each other on a log scale.
+    x=6.04cm, y=20cm,
+    xmajorgrids=false,
+    ymajorgrids=true,
+    yminorgrids=false,
+    minor y tick num=0,
+    ytick style={draw=none},
+    legend style={
+        at={(1.05,1)},
+        anchor=north west,
+        legend columns=1,
+        draw=none,
+        fill=none
+    },
+    log basis x={10},
+    log basis y={10},
+    xtick={10,100,1000},
+    xticklabels={$10^1$, $10^2$, $10^3$},
+    % y ticks with explicit labels (integers exponents)
+    ytick={0.004, 0.005, 0.006},
+    yticklabels={$4 \times 10^{-3}$, $5 \times 10^{-3}$, $6 \times 10^{-3}$},
+    % y limits to ensure ticks appear and data is well‑centred
+    ymin=0.0039,
+    ymax=0.007,
+]
+
+% RMSE data (N, RMSE)
+\addplot[blue, mark=*] coordinates {
+    (10,   0.00639794)
+    (100,  0.00449071)
+    (1000, 0.00435154)
+};
+
+\end{axis}
+\end{tikzpicture}
+\end{document}

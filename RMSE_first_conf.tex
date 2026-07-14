@@ -1,0 +1,88 @@
+% =========================================================================
+%  RMSE convergence plot for the first configuration (Case I)
+%  =========================================================================
+%  Paper:  "Eigenfunction matching for Laplace eigenvalues in rectangles
+%           with mixed boundary conditions on the same side"
+%
+%  This standalone figure is used in Section 4.1 (Figure 5a) to illustrate
+%  the algebraic convergence of the eigenfunction matching method.
+%
+%  RMSE definition:
+%    RMSE(N) = sqrt( (1/6) Σ_{j=1}^6 ( λ_j^{py}(N) - λ_j^{fem} )^2 )
+%  where λ_j^{fem} are the reference eigenvalues obtained by a high‑resolution
+%  P2 finite element simulation (FreeFem++) and λ_j^{py}(N) are the values
+%  computed with the Python implementation of the mode‑matching method
+%  truncated to N modes.
+%
+%  Data points (N, RMSE):
+%    N =   10   →   RMSE = 4.59095 × 10^{-3}
+%    N =  100   →   RMSE = 6.5792  × 10^{-4}
+%    N = 1000   →   RMSE = 2.6759  × 10^{-4}
+%
+%  The log–log plot reveals a straight‑line behaviour, confirming
+%  RMSE ∝ N^{-s} with s ≈ 0.62.
+% =========================================================================
+
+\documentclass[a4paper, 12pt, border=2mm]{standalone}
+\usepackage{fouriernc}       % font package (nice text and math)
+\usepackage{amsmath}         % math support
+\usepackage{pgfplots}        % plotting engine
+\usepgfplotslibrary{fillbetween}
+\usetikzlibrary{patterns}
+\usepgflibrary{patterns.meta}
+\pgfplotsset{compat=1.15}
+
+\begin{document}
+\begin{tikzpicture}
+\begin{axis}[
+    % --- Axis labels ---
+    xlabel={$N$},
+    ylabel={RMSE},
+    % --- Logarithmic axes ---
+    xmode=log,
+    ymode=log,
+    % --- Plot size ---
+    x=6cm, y=4cm,
+    % --- Grid settings ---
+    xmajorgrids=false,
+    ymajorgrids=true,
+    yminorgrids=false,
+    minor y tick num=0,
+    ytick style={draw=none},
+    % --- Legend (currently no entry, kept for consistency) ---
+    legend style={
+        at={(1.05,1)},
+        anchor=north west,
+        legend columns=1,
+        draw=none,
+        fill=none
+    },
+    % --- Logarithm base ---
+    log basis x={10},
+    log basis y={10},
+    % --- y tick values and their labels (manually placed) ---
+    ytick={0.0002, 0.0005, 0.001, 0.002, 0.005},
+    yticklabels={
+        $2 \times 10^{-4}$,
+        $5 \times 10^{-4}$,
+        $1 \times 10^{-3}$,
+        $2 \times 10^{-3}$,
+        $5 \times 10^{-3}$
+    },
+    % --- Limits ---
+    ymin=0.000175,
+    ymax=0.006,
+    xtick={10,100,1000},
+    xticklabels={$10^1$, $10^2$, $10^3$},
+]
+
+% RMSE data (N, RMSE)
+\addplot[blue, mark=*] coordinates {
+    (10,   0.00459095)
+    (100,  0.00065792)
+    (1000, 0.00026759)
+};
+
+\end{axis}
+\end{tikzpicture}
+\end{document}

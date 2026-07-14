@@ -1,0 +1,128 @@
+// =========================================================================
+//  FreeFem++ script for the first configuration (Case III) used in
+//  the comparative spectral analysis (Section 4.3 of the paper)
+//
+//  "Eigenfunction matching for Laplace eigenvalues in rectangles
+//   with mixed boundary conditions on the same side"
+//
+//  Problem:
+//      -Δu = λu  in  R_M = (0, (L+M)π) × (0, π)
+//  Boundary conditions (mixed on BOTH top and bottom, at x = Lπ):
+//      u(x,0) = 0   for x ∈ [Lπ, (L+M)π],   ∂u/∂y = 0 for x ∈ [0, Lπ]
+//      u(x,π) = 0   for x ∈ [Lπ, (L+M)π],   ∂u/∂y = 0 for x ∈ [0, Lπ]
+//      u(0,y) = u((L+M)π, y) = 0   (left and right Dirichlet)
+//
+//  Geometric parameters:
+//      L = 1   → Lπ = π
+//      M = 12  → Mπ = 12π   (large M for the comparison with the
+//                              second configuration)
+//
+//  The solution is approximated with P2 finite elements.
+//  Eigenvalues are printed to the console, and the first 10 eigenfunctions
+//  are exported as VTU files (for ParaView) together with a CSV summary.
+//  The VTU files were used to generate the contour plots shown in the paper.
+// =========================================================================
+
+load "iovtk"
+// include "ffmatlib.idp"   // (uncomment if needed)
+
+// ---------------  Parameters ---------------
+real L = 1.0;           // dimensionless, actual width of R_I is Lπ = π
+real M = 12.0;          // dimensionless, width of R_II is Mπ = 12π
+int npoints = 64;       // mesh points per unit length (64 gives good accuracy)
+int N = 10;             // number of eigenvalues to compute
+
+real[int] Evalues(N);   // array for eigenvalues
+real t;                 // dummy variable for border definitions
+
+// ---------------  Domain boundaries ---------------
+// Six segments: the bottom and top sides are split at x = Lπ.
+// Label 1 = Dirichlet, Label 2 = Neumann.
+
+// Bottom side: Neumann for x∈[0, Lπ], then Dirichlet for x∈[Lπ, (L+M)π]
+border ba(t = 0, L)      { x = t*pi; y = 0;        label = 2; }  // Neumann
+border bb(t = L, L+M)    { x = t*pi; y = 0;        label = 1; }  // Dirichlet
+
+// Right side: full Dirichlet
+border bc(t = 0, 1)      { x = pi*(L+M); y = t*pi;  label = 1; }
+
+// Top side: Dirichlet for x∈[(L+M)π, Lπ] (right to left),
+//           then Neumann for x∈[Lπ, 0] (right to left)
+border bd(t = L+M, L)    { x = t*pi; y = pi;       label = 1; }  // Dirichlet
+border be(t = L, 0)      { x = t*pi; y = pi;       label = 2; }  // Neumann
+
+// Left side: full Dirichlet
+border bf(t = 1, 0)      { x = pi*0; y = t*pi;     label = 1; }
+
+// ---------------  Mesh generation ---------------
+mesh Th = buildmesh(ba(npoints) + bb(M*npoints) + bc(npoints) +
+                    bd(M*npoints) + be(npoints) + bf(npoints));
+
+// Optional: display the mesh
+// plot(Th, wait=1);
+
+// ---------------  Finite element space ---------------
+fespace Vh(Th, P2);    // quadratic Lagrange elements
+Vh u, v;
+
+// ---------------  Variational formulation ---------------
+varf a(u, v) = int2d(Th)( dx(u)*dx(v) + dy(u)*dy(v) )   // stiffness
+                + on(1, u=0);                            // Dirichlet on label 1
+varf b(u, v) = int2d(Th)( u*v );                         // mass
+
+// Assemble matrices (sparse eigenvalue solver)
+matrix A = a(Vh, Vh, solver = sparsesolver);
+matrix B = b(Vh, Vh);
+
+// ---------------  Eigenvalue computation ---------------
+Vh[int] Efunctions(N);
+int k = EigenValue(A, B, sym = true, sigma = 0,
+                   value = Evalues, vector = Efunctions);
+
+// Print eigenvalues to the console
+for (int i = 0; i < k; i++)
+    cout << "lambda[" << i << "] = " << Evalues[i] << endl;
+
+// ==========================================================================
+//  Export eigenfunctions for ParaView and a summary CSV
+// --------------------------------------------------------------------------
+//  The files are saved in the subdirectory "41_mix/" (a reference to the
+//  configuration name used in the paper).  The eigenfunctions are exported
+//  as linear (P1) data in VTU format, which ParaView can open directly.
+//  A CSV file (eigeninfo.csv) lists each mode index, its eigenvalue and
+//  the L²‑norm of the eigenfunction.
+// ==========================================================================
+
+string outdir = "41_mix";
+system("mkdir -p " + outdir);          // create output directory (adjust for Windows if needed)
+
+fespace Vh1(Th, P1);                   // P1 space for VTK export
+Vh1 uOut;
+
+fespace V0h(Th, P0);                   // P0 space for cell‑wise eigenvalue
+V0h eigval;
+
+ofstream fout(outdir + "/eigeninfo.csv");
+fout << "mode,eigenvalue,L2_norm\n";
+
+for (int i = 0; i < 10; i++)
+{
+    // Interpolate P2 eigenfunction → P1 for VTU output
+    uOut = Efunctions[i];
+
+    // Store eigenvalue as cell data (useful for ParaView colouring)
+    eigval = Evalues[i];
+
+    // Zero‑padded filename for correct ordering in ParaView
+    string fname = outdir + "/eigenmode_"
+                 + (i < 10 ? "0" : "") + i + ".vtu";
+
+    savevtk(fname, Th, uOut, eigval, dataname = "u lambda");
+
+    // Compute L² norm for diagnostics
+    real normu = sqrt(int2d(Th)(Efunctions[i]^2));
+
+    fout << i << ","
+         << Evalues[i] << ","
+         << normu << "\n";
+}

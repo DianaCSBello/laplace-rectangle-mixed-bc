@@ -1,0 +1,100 @@
+// =========================================================================
+//  FreeFem++ script for the first configuration of the paper
+//  "Eigenfunction matching for Laplace eigenvalues in rectangles
+//   with mixed boundary conditions on the same side"
+//
+//  This script solves the eigenvalue problem
+//       -Δu = λu  in  R_M = (0, (L+M)π) × (0, π)
+//  with mixed boundary conditions:
+//       u = 0   on bottom, left, right and on the part x ∈ [Lπ, (L+M)π] of the top
+//       ∂u/∂y = 0   on the part x ∈ [0, Lπ] of the top
+//
+//  The solution is approximated with P2 finite elements.
+//  Eigenvalues and eigenfunctions are computed, eigenvalues are printed,
+//  and each eigenfunction is exported as a .vtk file for visualization
+//  in ParaView (contour plots, 3D views, etc.).
+// =========================================================================
+
+// --- Optional: load additional functionalities (commented out) ---
+// include "ffmatlib.idp"
+
+// Geometric parameters (as in the paper: L and M are dimensionless factors)
+real L = 1.0;     // L = π → subdomain R_I length = π
+real M = 3.0;     // M = 3π → subdomain R_II length = 3π
+int npoints = 128; // mesh resolution per unit length
+int N = 10;        // number of eigenvalues to compute
+
+real[int] Evalues(N);   // will hold the eigenvalues
+real t;                  // parameter for border definitions
+
+// ---------------  Domain boundaries (labels 1 and 2) ---------------
+border bb(t = 0, L+M)    { x = t*pi; y = 0;       label = 1; }  // bottom
+border bc(t = 0, 1)      { x = pi*(L+M); y = t*pi; label = 1; }  // right
+border bd(t = L+M, L)    { x = t*pi; y = pi;      label = 1; }  // top (Dirichlet part)
+border be(t = L, 0)      { x = t*pi; y = pi;      label = 2; }  // top (Neumann part)
+border bf(t = 1, 0)      { x = 0; y = t*pi;       label = 1; }  // left
+
+// ---------------  Mesh generation ---------------
+// The numbers of points per segment are chosen to keep the mesh uniform.
+mesh Th = buildmesh(bb(npoints*(M+1)) + bc(npoints) +
+                    bd(M*npoints) + be(npoints) + bf(npoints));
+
+// Optional: display the mesh
+// plot(Th, wait=1);
+
+// ---------------  Finite element space ---------------
+fespace Vh(Th, P2);    // P2 (quadratic) Lagrange elements
+Vh u, v;
+
+// ---------------  Variational formulation ---------------
+varf a(u, v) = int2d(Th)( dx(u)*dx(v) + dy(u)*dy(v) )   // stiffness matrix
+                + on(1, u=0);                            // Dirichlet on label 1
+varf b(u, v) = int2d(Th)( u*v );                         // mass matrix
+
+// Assemble matrices (sparse solver for the eigenvalue problem)
+matrix A = a(Vh, Vh, solver = sparsesolver);
+matrix B = b(Vh, Vh);
+
+// ---------------  Eigenvalue computation ---------------
+Vh[int] Efunctions(N);   // array to store the eigenfunctions
+int k = EigenValue(A, B, sym = true, sigma = 0,
+                   value = Evalues, vector = Efunctions);
+
+// Print eigenvalues to the console
+for (int i = 0; i < k; i++)
+    cout << "lambda[" << i << "] = " << Evalues[i] << endl;
+
+// ---------------  (Optional) 3D plots directly from FreeFem++ ---------------
+// Uncomment the following lines to see a quick 3D view of the first eigenfunction.
+// plot(Efunctions[0], dim = 3, fill = 1, value = 1, wait = 1,
+//      cmm = "Eigenfunction 0 (3D) - value = " + Evalues[0]);
+//
+// For multiple eigenfunctions:
+// for (int i = 0; i < 5 && i < k; i++)
+//     plot(Efunctions[i], dim = 3, fill = 1, value = 1, wait = 1,
+//          cmm = "Eigenfunction " + i + " (3D) - value = " + Evalues[i]);
+
+// ---------------  Export eigenfunctions to VTK (ParaView) ---------------
+// The VTK files are saved with linear interpolation (order = 1)
+// to obtain smooth contour plots in ParaView.
+load "iovtk"
+
+// Create a subdirectory for the output (Windows command, adjust if needed)
+exec("if not exist eigenfunctions mkdir eigenfunctions");
+
+int[int] order = [1];   // export as linear data (P1)
+
+for (int i = 0; i < k; i++) {
+    // Build filename with zero-padding for proper sorting in ParaView
+    string filename;
+    if (i < 10)
+        filename = "eigenfunctions/autofuncao11_00" + i + ".vtk";
+    else if (i < 100)
+        filename = "eigenfunctions/autofuncao11_0" + i + ".vtk";
+    else
+        filename = "eigenfunctions/autofuncao11_" + i + ".vtk";
+
+    savevtk(filename, Th, Efunctions[i], dataname = "Eigenfunction", order = order);
+
+    cout << "Saved: " << filename << endl;
+}

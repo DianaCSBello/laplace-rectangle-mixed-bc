@@ -1,0 +1,117 @@
+// =========================================================================
+//  FreeFem++ script for the second configuration of the paper
+//  "Eigenfunction matching for Laplace eigenvalues in rectangles
+//   with mixed boundary conditions on the same side"
+//
+//  This script solves the eigenvalue problem
+//       -Δu = λu  in  R_M = (0, (L+M)π) × (0, π)
+//  with mixed boundary conditions that change at two points:
+//    - on the bottom side (y = 0):  Dirichlet for x ∈ [0, Mπ],
+//                                    Neumann   for x ∈ [Mπ, (L+M)π]
+//    - on the top side    (y = π):  Dirichlet for x ∈ [Lπ, (L+M)π],
+//                                    Neumann   for x ∈ [0, Lπ]
+//  The left and right boundaries (x = 0 and x = (L+M)π) are Dirichlet.
+//
+//  Geometric parameters (as in the paper):
+//    L = 1  →  Lπ = π
+//    M = 12 →  Mπ = 12π   (large M example for spectral comparison)
+//
+//  The solution uses P2 finite elements.  Eigenvalues are printed to the
+//  console, and each eigenfunction is exported as a .vtk file for
+//  post‑processing with ParaView (contour plots, 3D rendering, etc.).
+// =========================================================================
+
+load "iovtk"
+// include "ffmatlib.idp"   // (uncomment if additional functionalities are needed)
+
+// ---------------  Geometry and discretization parameters ---------------
+real L = 1.0;           // L = π
+real M = 12.0;           // M = 12π  (large M to observe near‑degeneracy)
+int npoints = 128;       // mesh points per unit length (higher gives finer mesh)
+int N = 10;              // number of eigenvalues to compute
+
+real[int] Evalues(N);    // array to store eigenvalues
+real t;                  // dummy parameter for border definitions
+
+// ---------------  Domain boundaries ---------------
+// Six segments: the bottom, top, left, and right sides are split
+// according to the points where the boundary condition changes.
+//
+// Labels:  1 = Dirichlet boundary,  2 = Neumann boundary.
+
+// Bottom side: Dirichlet for t ∈ [0, M], then Neumann for t ∈ [M, L+M]
+border ba(t = 0, M)      { x = t*pi; y = 0;        label = 1; }
+border bb(t = M, L+M)    { x = t*pi; y = 0;        label = 2; }
+
+// Right side: fully Dirichlet
+border bc(t = 0, 1)      { x = pi*(L+M); y = t*pi;  label = 1; }
+
+// Top side: Dirichlet for t ∈ [L+M, L], then Neumann for t ∈ [L, 0]
+// (careful with orientation: must go from right to left)
+border bd(t = L+M, L)    { x = t*pi; y = pi;       label = 1; }  // Dirichlet part
+border be(t = L, 0)      { x = t*pi; y = pi;       label = 2; }  // Neumann part
+
+// Left side: fully Dirichlet
+border bf(t = 1, 0)      { x = 0; y = t*pi;        label = 1; }
+
+// ---------------  Mesh generation ---------------
+mesh Th = buildmesh(ba(npoints*M) + bb(npoints) + bc(npoints) +
+                    bd(M*npoints) + be(npoints) + bf(npoints));
+
+// Optional: display the mesh
+// plot(Th, wait=1);
+
+// ---------------  Finite element space ---------------
+fespace Vh(Th, P2);    // quadratic Lagrange elements
+Vh u, v;
+
+// ---------------  Variational formulation ---------------
+varf a(u, v) = int2d(Th)( dx(u)*dx(v) + dy(u)*dy(v) )   // stiffness matrix
+                + on(1, u=0);                            // Dirichlet on label 1
+varf b(u, v) = int2d(Th)( u*v );                         // mass matrix
+
+// Assemble matrices (sparse eigenvalue solver)
+matrix A = a(Vh, Vh, solver = sparsesolver);
+matrix B = b(Vh, Vh);
+
+// ---------------  Eigenvalue computation ---------------
+Vh[int] Efunctions(N);   // storage for the eigenfunctions
+int k = EigenValue(A, B, sym = true, sigma = 0,
+                   value = Evalues, vector = Efunctions);
+
+// Print eigenvalues to the console
+for (int i = 0; i < k; i++)
+    cout << "lambda[" << i << "] = " << Evalues[i] << endl;
+
+// ---------------  (Optional) 3D quick view within FreeFem++ ---------------
+// Uncomment to see a quick 3D plot of the first eigenfunction.
+// plot(Efunctions[0], dim = 3, fill = 1, value = 1, wait = 1,
+//      cmm = "Eigenfunction 0 (3D) - value = " + Evalues[0]);
+
+// ==========================================================================
+//  Export eigenfunctions to VTK files for ParaView
+//
+//  The files are stored in the subdirectory "eigenfunctions/" with names
+//  like  autofuncao42_10_00i.vtk.  The zero‑padding ensures correct
+//  ordering inside ParaView (File → Open → select all files together).
+//  The data is saved as linear (order = 1) for smooth contour plots.
+// ==========================================================================
+
+// Create output directory (Windows command; adjust for Linux/macOS if needed)
+exec("if not exist eigenfunctions mkdir eigenfunctions");
+
+int[int] vtkOrder = [1];   // export as linear (P1) data
+
+for (int i = 0; i < k; i++) {
+    string filename;
+    // zero‑padded index for proper sorting in ParaView
+    if (i < 10)
+        filename = "eigenfunctions/autofuncao42_10_00" + i + ".vtk";
+    else if (i < 100)
+        filename = "eigenfunctions/autofuncao42_10_0" + i + ".vtk";
+    else
+        filename = "eigenfunctions/autofuncao42_10_" + i + ".vtk";
+
+    savevtk(filename, Th, Efunctions[i], dataname = "Eigenfunction", order = vtkOrder);
+    cout << "Saved: " << filename << endl;
+}
